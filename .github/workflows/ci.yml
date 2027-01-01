@@ -1,0 +1,22 @@
+name: Java 21 Compile Check
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile source files
+        run: |
+          mkdir -p out
+          javac -d out src/com/abhijeet/taskpilot/model/Task.java src/com/abhijeet/taskpilot/util/JsonUtil.java src/com/abhijeet/taskpilot/store/TaskStore.java src/com/abhijeet/taskpilot/TaskPilotApp.java
