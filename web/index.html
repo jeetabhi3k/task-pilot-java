@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskPilot — Java 21 REST Pilot App</title>
+  <style>
+    :root { --bg:#0b1120; --card:#111827; --border:#1f2d45; --text:#e5edf7; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --high:#f87171; --med:#fbbf24; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width:760px; margin:0 auto; padding:36px 18px; }
+    h1 { margin:0 0 6px; font-size:1.75rem; }
+    .sub { color:var(--muted); margin:0 0 24px; font-size:0.95rem; }
+    form { display:grid; grid-template-columns:1fr 120px 100px; gap:10px; margin-bottom:16px; }
+    input, select, button { padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:0.92rem; }
+    button { background:var(--accent); color:#062033; font-weight:600; border-color:var(--accent); cursor:pointer; }
+    .filters { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+    .chip { background:var(--card); color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:5px 12px; font-size:0.82rem; cursor:pointer; }
+    .chip.active { color:var(--text); border-color:var(--accent); }
+    .list { display:flex; flex-direction:column; gap:10px; }
+    .item { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 16px; background:var(--card); border:1px solid var(--border); border-radius:10px; }
+    .item.done .title { text-decoration:line-through; color:var(--muted); }
+    .meta { display:flex; gap:8px; align-items:center; margin-top:4px; font-size:0.78rem; color:var(--muted); }
+    .pill { padding:2px 8px; border-radius:999px; font-weight:600; font-size:0.72rem; }
+    .HIGH { background:rgba(248,113,113,.15); color:var(--high); }
+    .MEDIUM { background:rgba(251,191,36,.15); color:var(--med); }
+    .LOW { background:rgba(56,189,248,.15); color:var(--accent); }
+    .actions { display:flex; gap:6px; }
+    .actions button { background:transparent; color:var(--text); border-color:var(--border); padding:6px 10px; font-size:0.8rem; }
+    .actions button.del { color:var(--high); }
+    @media (max-width:600px) { form { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>TaskPilot</h1>
+    <p class="sub">Zero-dependency Java 21 REST API (<code>/api/tasks</code>) + live web UI built for backend practice.</p>
+    <form id="taskForm">
+      <input id="title" type="text" placeholder="Add a study or engineering task..." required />
+      <select id="priority">
+        <option value="HIGH">HIGH</option>
+        <option value="MEDIUM" selected>MEDIUM</option>
+        <option value="LOW">LOW</option>
+      </select>
+      <button type="submit">Add</button>
+    </form>
+    <div class="filters">
+      <button class="chip active" data-status="">All</button>
+      <button class="chip" data-status="TODO">To Do</button>
+      <button class="chip" data-status="IN_PROGRESS">In Progress</button>
+      <button class="chip" data-status="DONE">Done</button>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+  <script>
+    let statusFilter = "";
+    const list = document.getElementById("list");
+    const nextStatus = { TODO: "IN_PROGRESS", IN_PROGRESS: "DONE", DONE: "TODO" };
+
+    async function load() {
+      const qs = statusFilter ? `?status=${statusFilter}` : "";
+      const res = await fetch(`/api/tasks${qs}`);
+      const tasks = await res.json();
+      list.innerHTML = tasks.length
+        ? tasks.map(t => `
+          <div class="item ${t.status === "DONE" ? "done" : ""}">
+            <div>
+              <div class="title">${escapeHtml(t.title)}</div>
+              <div class="meta">
+                <span class="pill ${t.priority}">${t.priority}</span>
+                <span>${t.status.replace("_", " ")}</span>
+              </div>
+            </div>
+            <div class="actions">
+              <button onclick="advance(${t.id}, '${t.status}')">${t.status === "DONE" ? "Reopen" : "Next"}</button>
+              <button class="del" onclick="removeTask(${t.id})">Delete</button>
+            </div>
+          </div>`).join("")
+        : `<p style="color:#94a3b8">No tasks matching this filter.</p>`;
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    document.getElementById("taskForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const title = document.getElementById("title").value.trim();
+      const priority = document.getElementById("priority").value;
+      if (!title) return;
+      await fetch("/api/tasks", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ title, priority }) });
+      e.target.reset();
+      load();
+    });
+
+    async function advance(id, cur) {
+      await fetch(`/api/tasks/${id}`, { method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ status: nextStatus[cur] }) });
+      load();
+    }
+
+    async function removeTask(id) {
+      await fetch(`/api/tasks/${id}`, { method:"DELETE" });
+      load();
+    }
+
+    document.querySelectorAll(".chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        statusFilter = btn.dataset.status;
+        load();
+      });
+    });
+
+    load();
+  </script>
+</body>
+</html>
